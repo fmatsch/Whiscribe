@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whiscribe – Meetings mit einem Klick aufnehmen und live transkribieren</title>
+<meta name="description" content="Open-Source-Menüleisten-App für macOS: Meeting mit einem Klick aufnehmen, Mikrofon und Systemaudio mitschneiden und live mit Whisper transkribieren – komplett lokal auf dem Mac.">
+<meta property="og:title" content="Whiscribe">
+<meta property="og:description" content="Meeting aufnehmen, live mitlesen, Transkript fertig – lokal mit Whisper.">
+<meta property="og:image" content="https://fmatsch.ist/Whiscribe/icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  :root {
+    --bg: #f2f1f8; --surface: #fbfbfe; --text: #1b1d33; --muted: #63667f; --line: #dcdbea;
+    --accent: #4b3fc0; --accent-ink: #ffffff; --rec: #e5484d; --chip: #e7e5f6; --code: #17182b; --code-text: #e4e4f4;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --shadow: 0 1px 2px rgba(20,15,60,.05), 0 16px 36px -18px rgba(20,15,60,.28);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1020; --surface: #171830; --text: #e9e9f6; --muted: #9a9cb8; --line: #2a2b48;
+      --accent: #9d93ff; --accent-ink: #120f2e; --rec: #ff6369; --chip: #22234a; --code: #0b0c18; --code-text: #dcdcf0;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 36px -18px rgba(0,0,0,.75);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.65 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  .crumb { padding: 22px 0 0; font-size: 14px; }
+  .crumb a { color: var(--muted); text-decoration: none; } .crumb a:hover { color: var(--accent); }
+  h1, h2, h3 { font-family: var(--serif); letter-spacing: -0.015em; }
+
+  .hero { display: grid; grid-template-columns: auto 1fr; gap: 32px; align-items: center; padding: 56px 0 36px; }
+  .hero img { width: 132px; height: 132px; }
+  h1 { font-size: clamp(42px, 7vw, 68px); line-height: 1; margin: 0 0 14px; font-weight: 700; }
+  h1 i { font-style: normal; color: var(--rec); }
+  .lead { margin: 0; font-size: clamp(18px, 2.4vw, 22px); color: var(--muted); max-width: 54ch; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 0; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 999px; font-weight: 600; text-decoration: none; border: 1.5px solid var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn:hover { filter: brightness(1.1); } .btn:focus-visible { outline: 3px solid var(--rec); outline-offset: 2px; }
+  .req { margin-top: 14px; font-size: 14px; color: var(--muted); }
+  @media (max-width: 640px) { .hero { grid-template-columns: 1fr; padding-top: 36px; } .hero img { width: 96px; height: 96px; } }
+
+  /* Vorführung: Menüleisten-Popover */
+  .stage { background: linear-gradient(135deg, #3b2f8f, #6c4fd6 55%, #b05ac9); border-radius: 24px; padding: 0 0 40px; box-shadow: var(--shadow); overflow: hidden; }
+  .menubar { display: flex; justify-content: flex-end; align-items: center; gap: 18px; height: 30px; padding: 0 18px; background: rgba(255,255,255,.22); backdrop-filter: blur(10px); color: #fff; font-size: 13px; font-weight: 500; }
+  .menubar .item { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; }
+  .menubar .item.active { background: rgba(255,255,255,.3); }
+  .menubar .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); box-shadow: 0 0 0 2px #fff inset; }
+  .popover { width: min(360px, calc(100% - 32px)); margin: 10px 18px 0 auto; background: rgba(250,250,255,.94); color: #1b1d33; border-radius: 14px; padding: 14px; box-shadow: 0 20px 50px -12px rgba(0,0,0,.45); font-size: 14px; }
+  @media (prefers-color-scheme: dark) { .popover { background: rgba(32,33,52,.95); color: #ecebf8; } }
+  .pop-head { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 10px; }
+  .pop-head small { font-weight: 400; color: var(--muted); }
+  .recbtn { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 10px; padding: 10px 14px; color: #fff; background: var(--rec); font: inherit; text-align: left;  }
+  .recbtn.idle { background: #4b3fc0; }
+  .recbtn b { display: block; font-size: 15px; } .recbtn span { font-size: 12px; opacity: .85; }
+  .recbtn .sym { font-size: 20px; }
+  .meter { margin-left: auto; width: 46px; height: 12px; border-radius: 99px; background: rgba(255,255,255,.3); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 40%; background: #fff; border-radius: 99px; transition: width .12s linear; }
+  .lang { margin: 10px 0; font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+  .lang b { color: inherit; font-weight: 600; }
+  .live { height: 150px; overflow: hidden; border-radius: 8px; padding: 8px 10px; background: rgba(120,120,160,.12); display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+  .live p { margin: 0; line-height: 1.4; animation: in .35s ease; }
+  .live p.typing { color: var(--muted); font-style: italic; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+
+  section { padding: 48px 0 0; }
+  h2 { font-size: clamp(28px, 4vw, 38px); margin: 0 0 18px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: s; }
+  .steps div, .feat div { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px 22px; }
+  .steps div::before { counter-increment: s; content: counter(s); display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; margin-bottom: 8px; }
+  .steps h3, .feat h3 { margin: 0 0 6px; font-size: 20px; }
+  .steps p, .feat p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .feat { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  @media (max-width: 760px) { .steps, .feat { grid-template-columns: 1fr; } }
+  kbd { font: 600 13px ui-monospace, Menlo, monospace; background: var(--chip); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; }
+  pre { background: var(--code); color: var(--code-text); padding: 16px 18px; border-radius: 14px; overflow-x: auto; font: 14px/1.6 ui-monospace, Menlo, monospace; }
+  .files { font: 14.5px/1.8 ui-monospace, Menlo, monospace; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+  .files span { color: var(--muted); }
+  ul.plain { padding-left: 1.2em; } ul.plain li { margin: 4px 0; }
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 56px 0 40px; color: var(--muted); font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .live p { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="crumb"><a href="https://fmatsch.ist/">← fmatsch.ist</a></div>
+
+  <header class="hero">
+    <img src="icon.png" alt="Whiscribe-Symbol: Schallwelle mit Aufnahmepunkt und Textzeilen">
+    <div>
+      <h1>Whiscribe<i>.</i></h1>
+      <p class="lead">Meetings mit einem Klick aufnehmen und live mitlesen. Mikrofon und Systemaudio werden mitgeschnitten und von Whisper transkribiert – komplett lokal auf deinem Mac, ohne Cloud.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/fmatsch/Whiscribe/releases/latest">Für macOS laden</a>
+        <a class="btn" href="https://github.com/fmatsch/Whiscribe">Quellcode auf GitHub</a>
+      </div>
+      <div class="req">macOS 26 oder neuer · Apple Silicon · kostenlos &amp; Open Source</div>
+    </div>
+  </header>
+
+  <div class="stage" aria-label="Vorführung: Whiscribe in der Menüleiste während eines Meetings">
+    <div class="menubar">
+      <span>Fr. 27. Nov.</span>
+      <span class="item active"><span class="dot"></span><span id="clock">00:12:41</span></span>
+      <span>14:32</span>
+    </div>
+    <div class="popover">
+      <div class="pop-head">Whiscribe <small>large-v3-turbo</small></div>
+      <div class="recbtn" id="recbtn">
+        <span class="sym" id="sym">■</span>
+        <span><b id="rectitle">Aufnahme beenden</b><span id="recsub">Mikrofon + Systemaudio · ⌃⌥⌘R</span></span>
+        <span class="meter"><i id="meter"></i></span>
+      </div>
+      <div class="lang"><span>🌐 Gesprochene Sprache</span><b>Deutsch ▾</b></div>
+      <div class="live" id="live" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>So einfach geht’s</h2>
+    <div class="steps">
+      <div><h3>Klicken</h3><p>Symbol in der Menüleiste → <b>Aufnahme starten</b>. Oder von überall mit <kbd>⌃⌥⌘R</kbd>.</p></div>
+      <div><h3>Mitlesen</h3><p>Das Transkript entsteht live im Menü oder im eigenen Fenster – mit Zeitstempeln.</p></div>
+      <div><h3>Fertig</h3><p>Stoppen – Aufnahme und Transkript liegen sofort in deinem Ordner.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Was Whiscribe kann</h2>
+    <div class="feat">
+      <div><h3>Beide Seiten des Gesprächs</h3><p>Nimmt dein Mikrofon <em>und</em> das Systemaudio auf – also auch die anderen Teilnehmer aus Zoom, Teams, Meet oder Webex. Ohne virtuelles Audiogerät.</p></div>
+      <div><h3>Live-Transkription mit Whisper</h3><p>whisper.cpp läuft auf der GPU deines Macs. Das Audio wird an Sprechpausen geschnitten, so erscheint jeder Satz wenige Sekunden nachdem er gesagt wurde.</p></div>
+      <div><h3>100 % lokal</h3><p>Kein Konto, keine Cloud, keine Uploads. Audio und Text verlassen deinen Mac nie – wichtig für vertrauliche Besprechungen.</p></div>
+      <div><h3>Sprache wählbar</h3><p>Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch oder automatische Erkennung – direkt im Menü umstellbar.</p></div>
+      <div><h3>Ordner deiner Wahl</h3><p>Einmal festlegen, wo gespeichert wird – etwa in einem Cloud- oder Teamordner. Jedes Meeting bekommt einen eigenen Unterordner.</p></div>
+      <div><h3>Modell per Klick</h3><p>Whisper-Modell direkt in der App laden: schnell, ausgewogen oder beste Qualität. Eigene <code>ggml</code>-Modelle gehen auch.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Was gespeichert wird</h2>
+    <div class="files">
+      📁 Meetings/<br>
+      &nbsp;&nbsp;📁 2026-11-27 14.20 Meeting/<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;🎧 Aufnahme.m4a <span>— Mikrofon + Systemaudio, gemischt</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;📝 Transkript.md <span>— mit Zeitstempeln, wird laufend geschrieben</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Installation</h2>
+    <ul class="plain">
+      <li><a href="https://github.com/fmatsch/Whiscribe/releases/latest">Whiscribe.zip</a> laden, entpacken und in <b>Programme</b> ziehen.</li>
+      <li>Die App ist nicht notarisiert: beim ersten Start <b>Rechtsklick › Öffnen</b>, oder im Terminal:</li>
+    </ul>
+    <pre>xattr -dr com.apple.quarantine /Applications/Whiscribe.app</pre>
+    <ul class="plain">
+      <li>macOS fragt nach <b>Mikrofon</b> und <b>Systemaudio-Aufnahme</b> – beides erlauben.</li>
+      <li>In den Einstellungen Speicherordner wählen und ein Whisper-Modell laden (empfohlen: „Beste Qualität“, 574&nbsp;MB).</li>
+    </ul>
+    <p>Bitte alle Teilnehmer vorher informieren, dass das Meeting aufgezeichnet wird.</p>
+  </section>
+
+  <section>
+    <h2>Selbst bauen</h2>
+    <pre>brew install whisper-cpp
+git clone https://github.com/fmatsch/Whiscribe.git
+cd Whiscribe &amp;&amp; ./build.sh      # → dist/Whiscribe.app</pre>
+    <p>Native Swift/SwiftUI-App, whisper.cpp und ggml werden ins Bundle eingebettet. Systemaudio über die Core-Audio-Process-Taps von macOS.</p>
+  </section>
+
+  <footer>
+    <span>© <span id="year">2026</span> fmatsch · Apache-2.0</span>
+    <span><a href="https://github.com/fmatsch/Whiscribe">GitHub</a> · <a href="https://fmatsch.ist/">Alle Projekte</a></span>
+  </footer>
+</div>
+
+<script>
+// Vorführung (nur Animation auf dieser Seite, keine echte Transkription).
+const LINES = [
+  "Gut, dann fangen wir an. Erster Punkt ist das Budget fürs nächste Quartal.",
+  "Wir liegen aktuell bei 200.000 Euro und sind damit im Plan.",
+  "Bei der Auslieferung gibt es leider zwei Wochen Verzögerung.",
+  "Der Lieferant hat Probleme mit der Hardware, wir bekommen bis Freitag ein Update.",
+  "Okay. Können wir das nächste Woche nochmal kurz durchgehen?",
+  "Ja, ich schick gleich eine Einladung raus.",
+];
+const live = document.getElementById("live"), meter = document.getElementById("meter"), clock = document.getElementById("clock");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let i = 0, secs = 12 * 60 + 41;
+function addLine() {
+  const typing = live.querySelector(".typing");
+  if (typing) typing.remove();
+  const p = document.createElement("p");
+  p.textContent = LINES[i++ % LINES.length];
+  live.appendChild(p);
+  const t = document.createElement("p"); t.className = "typing"; t.textContent = "…";
+  live.appendChild(t);
+  while (live.children.length > 6) live.firstChild.remove();
+}
+addLine(); addLine();
+if (!reduced) {
+  setInterval(addLine, 2600);
+  setInterval(() => { meter.style.width = (15 + Math.random() * 80) + "%"; }, 140);
+}
+setInterval(() => {
+  secs++;
+  const f = n => String(n).padStart(2, "0");
+  clock.textContent = `${f(Math.floor(secs / 3600))}:${f(Math.floor(secs / 60) % 60)}:${f(secs % 60)}`;
+}, 1000);
+document.getElementById("year").textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

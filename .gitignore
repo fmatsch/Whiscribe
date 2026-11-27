@@ -1,0 +1,7 @@
+dist/
+.build/
+*.zip
+*.bin
+.DS_Store
+.claude/
+.swiftpm/
