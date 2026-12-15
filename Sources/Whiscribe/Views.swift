@@ -71,6 +71,10 @@ struct MenuView: View {
             .disabled(state.phase != .idle)
             .help(state.phase == .idle ? state.audioSource.detail : "Quelle kann während der Aufnahme nicht geändert werden")
 
+            if state.audioSource.usesSystemAudio {
+                AudioAppPicker(title: "Ton von")
+            }
+
             Picker(selection: $state.language) {
                 ForEach(AppState.languages, id: \.code) { Text($0.name).tag($0.code) }
             } label: {
@@ -116,6 +120,7 @@ struct MenuView: View {
         }
         .padding(14)
         .frame(width: 340)
+        .onAppear { state.appListRevision += 1 }
     }
 
     private var recordButton: some View {
@@ -158,7 +163,7 @@ struct MenuView: View {
 
     private var buttonSubtitle: String {
         switch state.phase {
-        case .idle: return "\(state.audioSource.title) · ⌃⌥⌘R"
+        case .idle: return "\(state.sourceDescription) · ⌃⌥⌘R"
         case .recording: return "Läuft seit \(state.elapsedText)"
         case .finishing: return state.backlog > 1 ? "noch ca. \(Int(state.backlog)) s Audio" : "gleich fertig"
         }
@@ -279,6 +284,43 @@ struct TranscriptView: View {
 
 // MARK: - Einstellungen
 
+/// Auswahl „Alle Apps“ oder eine bestimmte App, deren Ton aufgenommen wird.
+struct AudioAppPicker: View {
+    @EnvironmentObject var state: AppState
+    let title: String
+
+    var body: some View {
+        let _ = state.appListRevision // neu aufbauen, wenn Apps starten/beenden
+        let choices = state.phase == .idle ? state.audioAppChoices() : (state.systemAudioApp.map { [$0] } ?? [])
+        Picker(selection: selection(choices)) {
+            Label("Alle Apps", systemImage: "macwindow.on.rectangle").tag("")
+            Divider()
+            ForEach(choices) { app in
+                Label {
+                    Text(app.isPlaying ? "\(app.name)  🔊" : app.name)
+                } icon: {
+                    if let icon = app.icon { Image(nsImage: icon) } else { Image(systemName: "app") }
+                }
+                .tag(app.bundleID)
+            }
+        } label: {
+            Label(title, systemImage: "app.badge")
+        }
+        .pickerStyle(.menu)
+        .disabled(state.phase != .idle)
+    }
+
+    private func selection(_ choices: [AudioApp]) -> Binding<String> {
+        Binding(
+            get: { state.systemAudioApp?.bundleID ?? "" },
+            set: { id in
+                state.systemAudioApp = choices.first { $0.bundleID == id }
+                    .map { AudioApp(bundleID: $0.bundleID, name: $0.name) }
+            }
+        )
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var downloader: ModelDownloader
@@ -310,6 +352,16 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .disabled(state.phase != .idle)
+                if state.audioSource.usesSystemAudio {
+                    HStack {
+                        AudioAppPicker(title: "Systemaudio von")
+                        Button { state.appListRevision += 1 } label: { Image(systemName: "arrow.clockwise") }
+                            .buttonStyle(.borderless)
+                            .help("App-Liste aktualisieren")
+                    }
+                    Text("Mit einer App gewählt, wird nur deren Ton aufgenommen – Benachrichtigungen, Musik usw. bleiben draußen. Hilfsprozesse (z. B. Teams WebView) werden automatisch erfasst. 🔊 = spielt gerade Ton ab.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Picker("Sprache", selection: $state.language) {
                     ForEach(AppState.languages, id: \.code) { Text($0.name).tag($0.code) }
                 }

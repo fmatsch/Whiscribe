@@ -235,6 +235,16 @@ final class Transcriber {
 enum SelfTest {
     static func runIfRequested() {
         let args = CommandLine.arguments
+        if args.contains("--list-audio-apps") {
+            // Zeigt, welche Audio-Prozesse welcher App zugeordnet werden.
+            let processes = AudioProcesses.all()
+            for app in AudioProcesses.runningApps() {
+                let matched = AudioProcesses.matching(app, in: processes)
+                let detail = matched.map { "\($0.bundleID)\($0.isPlaying ? "🔊" : "")" }.joined(separator: ", ")
+                print("\(app.isPlaying ? "🔊" : "  ") \(app.name) [\(app.bundleID)] → \(matched.count): \(detail)")
+            }
+            exit(0)
+        }
         guard let i = args.firstIndex(of: "--selftest"), args.count > i + 2 else { return }
         let model = args[i + 1], audioURL = URL(fileURLWithPath: args[i + 2])
         let lang = args.count > i + 3 ? args[i + 3] : "auto"

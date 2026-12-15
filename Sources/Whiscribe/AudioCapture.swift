@@ -7,12 +7,14 @@ enum CaptureError: LocalizedError {
     case coreAudio(String, OSStatus)
     case noMicrophone
     case converter
+    case appNotPlaying(String)
 
     var errorDescription: String? {
         switch self {
         case .coreAudio(let what, let status): return "\(what) fehlgeschlagen (Code \(status))."
         case .noMicrophone: return "Kein Mikrofon gefunden."
         case .converter: return "Audio-Konvertierung konnte nicht eingerichtet werden."
+        case .appNotPlaying(let name): return "Der Ton von „\(name)“ ist gerade nicht abgreifbar. Läuft die App und ist das Meeting gestartet?"
         }
     }
 }
@@ -52,8 +54,18 @@ final class StreamConverter {
     }
 }
 
-/// Schneidet das gesamte Systemaudio (z. B. Teams, Zoom, Meet im Browser) über einen Core-Audio-Process-Tap mit.
+/// Schneidet Systemaudio über einen Core-Audio-Process-Tap mit: entweder alles,
+/// was der Mac abspielt, oder nur den Ton einer bestimmten App (z. B. Teams).
 final class SystemAudioTap {
+    private let app: AudioApp?
+    private var description: CATapDescription?
+    private var tappedProcesses: [AudioObjectID] = []
+    private var processListener: AudioObjectPropertyListenerBlock?
+
+    init(app: AudioApp? = nil) {
+        self.app = app
+    }
+
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
@@ -64,14 +76,30 @@ final class SystemAudioTap {
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
 
     func start() throws {
-        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        let description: CATapDescription
+        if let app {
+            let processes = AudioProcesses.matching(app)
+            tappedProcesses = processes.map(\.objectID)
+            description = CATapDescription(stereoMixdownOfProcesses: tappedProcesses)
+            // macOS 26: Prozesse der App auch dann erfassen, wenn sie erst später starten.
+            // Gemeinsam genutzte Systemprozesse (WebKit) nicht per Bundle-ID, sonst käme z. B. Safari mit.
+            let ownIDs = processes.map(\.bundleID).filter { !$0.isEmpty && !$0.hasPrefix("com.apple.WebKit") }
+            description.bundleIDs = Array(Set([app.bundleID] + ownIDs))
+            description.isProcessRestoreEnabled = true
+        } else {
+            description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        }
+        self.description = description
         description.uuid = UUID()
         description.name = "Whiscribe System Audio"
         description.isPrivate = true
         description.muteBehavior = .unmuted
 
         var status = AudioHardwareCreateProcessTap(description, &tapID)
-        guard status == noErr else { throw CaptureError.coreAudio("Systemaudio-Tap", status) }
+        guard status == noErr else {
+            if let app { throw CaptureError.appNotPlaying(app.name) }
+            throw CaptureError.coreAudio("Systemaudio-Tap", status)
+        }
 
         var asbd = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -121,9 +149,43 @@ final class SystemAudioTap {
             stop()
             throw CaptureError.coreAudio("Systemaudio starten", status)
         }
+        if app != nil { watchProcesses() }
+    }
+
+    /// Startet die App neue Audio-Prozesse (z. B. Teams beim Beitreten zu einem Call),
+    /// werden sie dem Tap nachträglich hinzugefügt.
+    private func watchProcesses() {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.updateProcesses() }
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener) == noErr {
+            processListener = listener
+        }
+    }
+
+    private func updateProcesses() {
+        guard let app, let description, tapID != kAudioObjectUnknown else { return }
+        let ids = AudioProcesses.matching(app).map(\.objectID)
+        guard Set(ids) != Set(tappedProcesses) else { return }
+        description.processes = ids
+        var address = AudioObjectPropertyAddress(mSelector: kAudioTapPropertyDescription,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var reference = Unmanaged.passUnretained(description)
+        let status = AudioObjectSetPropertyData(tapID, &address, 0, nil,
+                                                UInt32(MemoryLayout<Unmanaged<CATapDescription>>.size), &reference)
+        if status == noErr { tappedProcesses = ids }
     }
 
     func stop() {
+        if let processListener {
+            var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                                     mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, processListener)
+            self.processListener = nil
+        }
         if aggregateID != kAudioObjectUnknown {
             if let procID {
                 AudioDeviceStop(aggregateID, procID)
@@ -218,7 +280,7 @@ final class Recorder {
 
     private var source: AudioSource = .both
 
-    func start(fileURL: URL, source: AudioSource) throws {
+    func start(fileURL: URL, source: AudioSource, app: AudioApp? = nil) throws {
         self.source = source
         mixFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Self.mixRate,
                                   channels: 1, interleaved: false)
@@ -237,7 +299,7 @@ final class Recorder {
                                commonFormat: .pcmFormatFloat32, interleaved: false)
 
         if source.usesSystemAudio {
-            let tap = SystemAudioTap()
+            let tap = SystemAudioTap(app: app)
             tap.onBuffer = { [weak self] buffer in self?.handleSystem(buffer) }
             do {
                 try tap.start()

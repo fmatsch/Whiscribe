@@ -30,6 +30,7 @@ Pro Meeting entsteht ein Ordner `JJJJ-MM-TT HH.MM Meeting/` mit
   - **Mikrofon + Systemaudio** – du und die anderen Teilnehmer (Standard)
   - **Nur Mikrofon**
   - **Nur Systemaudio** – nur der Ton vom Mac, z. B. aus Teams, Zoom oder Meet
+- **Ton von:** alle Apps oder nur eine bestimmte App (z. B. Microsoft Teams). Dann bleiben Benachrichtigungen, Musik usw. draußen; Hilfsprozesse wie die Teams-WebView werden automatisch mit erfasst.
 - Gesprochene Sprache – auch direkt im Menü wählbar (Standard: Deutsch)
 - Whisper-Modell: Download direkt in der App oder eigene `ggml-*.bin` wählen
   (Modelle liegen in `~/Library/Application Support/Whiscribe/Models`)

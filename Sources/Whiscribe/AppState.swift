@@ -14,6 +14,13 @@ final class AppState: ObservableObject {
     @Published var modelPath: String { didSet { defaults.set(modelPath, forKey: "modelPath") } }
     @Published var language: String { didSet { defaults.set(language, forKey: "language") } }
     @Published var audioSource: AudioSource { didSet { defaults.set(audioSource.rawValue, forKey: "audioSource") } }
+    /// nil = Ton aller Apps, sonst nur der Ton dieser App (z. B. Teams)
+    @Published var systemAudioApp: AudioApp? {
+        didSet {
+            defaults.set(systemAudioApp?.bundleID, forKey: "systemAudioAppID")
+            defaults.set(systemAudioApp?.name, forKey: "systemAudioAppName")
+        }
+    }
     @Published var openTranscriptWindow: Bool { didSet { defaults.set(openTranscriptWindow, forKey: "openTranscriptWindow") } }
 
     // MARK: Laufzeit
@@ -23,6 +30,8 @@ final class AppState: ObservableObject {
     @Published private(set) var level: Float = 0
     @Published private(set) var backlog: TimeInterval = 0
     @Published var message: String?
+    /// Wird erhöht, wenn Apps starten/beenden, damit die App-Auswahl neu aufgebaut wird.
+    @Published var appListRevision = 0
     @Published private(set) var lastSessionFolder: URL?
 
     let downloader = ModelDownloader()
@@ -45,6 +54,9 @@ final class AppState: ObservableObject {
         saveFolder = defaults.string(forKey: "saveFolder") ?? ""
         modelPath = defaults.string(forKey: "modelPath") ?? ""
         language = defaults.string(forKey: "language") ?? "de"
+        if let id = defaults.string(forKey: "systemAudioAppID") {
+            systemAudioApp = AudioApp(bundleID: id, name: defaults.string(forKey: "systemAudioAppName") ?? id)
+        }
         if let raw = defaults.string(forKey: "audioSource"), let saved = AudioSource(rawValue: raw) {
             audioSource = saved
         } else {
@@ -63,6 +75,11 @@ final class AppState: ObservableObject {
             }
         }
         // ⌃⌥⌘R startet/stoppt die Aufnahme von überall.
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.appListRevision += 1 }
+            }
+        }
         hotKey = HotKey(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey | cmdKey) { [weak self] in
             self?.toggle()
         }
@@ -73,6 +90,24 @@ final class AppState: ObservableObject {
     var hasFolder: Bool { !saveFolder.isEmpty }
     var modelName: String { hasModel ? URL(fileURLWithPath: modelPath).lastPathComponent : "Kein Modell" }
     var elapsedText: String { TranscriptSegment.format(elapsed) }
+
+    /// z. B. „Nur Systemaudio (Microsoft Teams)“
+    var sourceDescription: String {
+        guard audioSource.usesSystemAudio, let app = systemAudioApp else { return audioSource.title }
+        switch audioSource {
+        case .system: return "Nur \(app.name)"
+        default: return "Mikrofon + \(app.name)"
+        }
+    }
+
+    /// Auswahlliste für „Ton von“: laufende Apps plus die gespeicherte Auswahl.
+    func audioAppChoices() -> [AudioApp] {
+        var apps = AudioProcesses.runningApps()
+        if let selected = systemAudioApp, !apps.contains(where: { $0.bundleID == selected.bundleID }) {
+            apps.insert(selected, at: 0)
+        }
+        return apps
+    }
 
     // MARK: Aktionen
 
@@ -180,7 +215,7 @@ final class AppState: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let transcriptURL = folder.appendingPathComponent("Transkript.md")
-            let header = "# Meeting \(Self.titleFormatter.string(from: startDate))\n\n"
+            let header = "# Meeting \(Self.titleFormatter.string(from: startDate))\n\n*Aufgenommen: \(sourceDescription)*\n\n"
             try header.write(to: transcriptURL, atomically: true, encoding: .utf8)
             transcriptHandle = try FileHandle(forWritingTo: transcriptURL)
             transcriptHandle?.seekToEndOfFile()
@@ -202,7 +237,8 @@ final class AppState: ObservableObject {
         }
         do {
             try recorder.start(fileURL: folder.appendingPathComponent("Aufnahme.m4a"),
-                               source: audioSource)
+                               source: audioSource,
+                               app: audioSource.usesSystemAudio ? systemAudioApp : nil)
         } catch {
             recorder.stop()
             transcriber.finish {}
@@ -235,16 +271,19 @@ final class AppState: ObservableObject {
     /// Hinweis, wenn bei „Nur Systemaudio“ längere Zeit kein Ton ankommt
     /// (Meeting noch nicht gestartet oder Systemaudio-Berechtigung fehlt).
     private var lastSignal = Date()
-    private static let noSignalHint = "Noch kein Ton vom Mac empfangen. Läuft das Meeting? Sonst in Systemeinstellungen › Datenschutz die Systemaudio-Aufnahme für Whiscribe erlauben."
+    private var noSignalHint: String {
+        let from = systemAudioApp.map { "von „\($0.name)“" } ?? "vom Mac"
+        return "Noch kein Ton \(from) empfangen. Läuft das Meeting? Sonst in Systemeinstellungen › Datenschutz die Systemaudio-Aufnahme für Whiscribe erlauben."
+    }
 
     private func updateLevel(_ peak: Float) {
         level = peak
         guard phase == .recording, audioSource == .system else { return }
         if peak > 0.0005 {
             lastSignal = Date()
-            if message == Self.noSignalHint { message = nil }
+            if message == noSignalHint { message = nil }
         } else if Date().timeIntervalSince(lastSignal) > 20, message == nil {
-            message = Self.noSignalHint
+            message = noSignalHint
         }
     }
 

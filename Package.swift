@@ -7,7 +7,7 @@ let brew = "/opt/homebrew/opt"
 
 let package = Package(
     name: "Whiscribe",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("26.0")],
     targets: [
         .systemLibrary(name: "CWhisper", path: "Sources/CWhisper"),
         .executableTarget(
