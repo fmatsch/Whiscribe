@@ -151,6 +151,7 @@ final class Updater: ObservableObject {
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Whiscribe-Updater", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
+        request.cachePolicy = .reloadIgnoringLocalCacheData // GitHub erlaubt 60 s Cache – wir wollen den echten Stand
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.noRelease }
 
