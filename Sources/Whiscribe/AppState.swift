@@ -35,6 +35,7 @@ final class AppState: ObservableObject {
     @Published private(set) var lastSessionFolder: URL?
 
     let downloader = ModelDownloader()
+    let updater = Updater()
 
     private let defaults = UserDefaults.standard
     private var recorder: Recorder?
@@ -80,6 +81,7 @@ final class AppState: ObservableObject {
                 Task { @MainActor in self?.appListRevision += 1 }
             }
         }
+        updater.startAutomaticChecks()
         hotKey = HotKey(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey | cmdKey) { [weak self] in
             self?.toggle()
         }

@@ -235,6 +235,22 @@ final class Transcriber {
 enum SelfTest {
     static func runIfRequested() {
         let args = CommandLine.arguments
+        if args.contains("--check-update") || args.contains("--install-update") {
+            // Update-Prüfung (und optional Installation) ohne Oberfläche testen.
+            MainActor.assumeIsolated {
+                let updater = Updater()
+                Task {
+                    await updater.check()
+                    print("Installiert: \(updater.currentVersion) · Verfügbar: \(updater.available?.version ?? "–") · Status: \(updater.status)")
+                    if args.contains("--install-update"), updater.available != nil {
+                        await updater.install(relaunch: !args.contains("--no-relaunch"))
+                        print("Status: \(updater.status)")
+                    }
+                    exit(0)
+                }
+            }
+            RunLoop.main.run()
+        }
         if args.contains("--list-audio-apps") {
             // Zeigt, welche Audio-Prozesse welcher App zugeordnet werden.
             let processes = AudioProcesses.all()

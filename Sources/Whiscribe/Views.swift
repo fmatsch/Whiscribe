@@ -10,7 +10,7 @@ struct WhiscribeApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuView().environmentObject(state)
+            MenuView().environmentObject(state).environmentObject(state.updater)
         } label: {
             MenuBarLabel().environmentObject(state)
         }
@@ -24,6 +24,7 @@ struct WhiscribeApp: App {
 
         Window("Whiscribe – Einstellungen", id: "settings") {
             SettingsView().environmentObject(state).environmentObject(state.downloader)
+                .environmentObject(state.updater)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -94,6 +95,8 @@ struct MenuView: View {
             if !state.hasModel {
                 Button("Whisper-Modell einrichten …") { show("settings") }
             }
+
+            UpdateBanner()
 
             if state.phase != .idle || !state.segments.isEmpty {
                 livePreview
@@ -284,6 +287,48 @@ struct TranscriptView: View {
 
 // MARK: - Einstellungen
 
+/// Hinweis im Menü, wenn eine neue Version auf GitHub liegt.
+struct UpdateBanner: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var updater: Updater
+
+    var body: some View {
+        if let release = updater.available {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Update auf \(release.version) verfügbar").font(.callout.weight(.semibold))
+                    Group {
+                        switch updater.status {
+                        case .downloading: Text("Wird geladen …")
+                        case .installing: Text("Wird installiert, Whiscribe startet neu …")
+                        default:
+                            if state.phase != .idle { Text("Nach der Aufnahme installieren") }
+                            else { Link("Was ist neu?", destination: release.pageURL) }
+                        }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                switch updater.status {
+                case .downloading(let progress):
+                    ProgressView(value: progress).frame(width: 60)
+                case .installing:
+                    ProgressView().controlSize(.small)
+                default:
+                    Button("Installieren") { Task { await updater.install() } }
+                        .disabled(state.phase != .idle)
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.12)))
+        }
+        if case .failed(let message) = updater.status {
+            Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// Auswahl „Alle Apps“ oder eine bestimmte App, deren Ton aufgenommen wird.
 struct AudioAppPicker: View {
     @EnvironmentObject var state: AppState
@@ -324,6 +369,7 @@ struct AudioAppPicker: View {
 struct SettingsView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var downloader: ModelDownloader
+    @EnvironmentObject var updater: Updater
 
     var body: some View {
         Form {
@@ -367,6 +413,30 @@ struct SettingsView: View {
                 }
                 Toggle("Live-Transkript-Fenster beim Start öffnen", isOn: $state.openTranscriptWindow)
                 LabeledContent("Tastenkürzel", value: "⌃⌥⌘R  (Start / Stopp)")
+            }
+
+            Section("Updates") {
+                LabeledContent("Installierte Version", value: updater.currentVersion)
+                Toggle("Automatisch nach Updates suchen", isOn: $updater.automaticChecks)
+                HStack {
+                    Button("Jetzt prüfen") { Task { await updater.check() } }
+                        .disabled(updater.isBusy)
+                    switch updater.status {
+                    case .checking: ProgressView().controlSize(.small)
+                    case .upToDate: Label("Whiscribe ist aktuell", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    default: EmptyView()
+                    }
+                    Spacer()
+                    if let release = updater.available {
+                        Text("Version \(release.version) verfügbar").foregroundStyle(.secondary)
+                        Button("Installieren") { Task { await updater.install() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(state.phase != .idle || updater.isBusy)
+                    }
+                }
+                if case .failed(let message) = updater.status {
+                    Text(message).font(.caption).foregroundStyle(.red)
+                }
             }
 
             Section("Whisper-Modell") {

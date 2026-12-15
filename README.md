@@ -24,6 +24,9 @@ Pro Meeting entsteht ein Ordner `JJJJ-MM-TT HH.MM Meeting/` mit
 - `Aufnahme.m4a` – die gewählte Tonquelle (Mikrofon und/oder Systemaudio)
 - `Transkript.md` – mit Zeitstempeln, wird laufend geschrieben
 
+## Updates
+Whiscribe sucht beim Start und danach täglich auf GitHub nach einer neuen Version. Ist eine da, erscheint im Menü **Update verfügbar** → **Installieren**: Die App lädt die neue Version, prüft Signatur und Version, ersetzt sich selbst und startet neu. Während einer Aufnahme wird nichts installiert. Abschaltbar in den Einstellungen (dort auch **Jetzt prüfen**).
+
 ## Einstellungen
 - Speicherordner
 - Tonquelle – auch direkt im Menü wählbar:
