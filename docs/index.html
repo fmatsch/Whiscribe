@@ -134,6 +134,7 @@
     <h2>Was Whiscribe kann</h2>
     <div class="feat">
       <div><h3>Beide Seiten des Gesprächs</h3><p>Nimmt dein Mikrofon <em>und</em> das Systemaudio auf – also auch die anderen Teilnehmer aus Zoom, Teams, Meet oder Webex. Ohne virtuelles Audiogerät.</p></div>
+      <div><h3>Nur Systemaudio</h3><p>Nur den Ton vom Mac aufnehmen und transkribieren, etwa ein Teams-Webinar, eine Präsentation oder ein Video. Dein Mikrofon bleibt aus. Umschaltbar direkt im Menü.</p></div>
       <div><h3>Live-Transkription mit Whisper</h3><p>whisper.cpp läuft auf der GPU deines Macs. Das Audio wird an Sprechpausen geschnitten, so erscheint jeder Satz wenige Sekunden nachdem er gesagt wurde.</p></div>
       <div><h3>100 % lokal</h3><p>Kein Konto, keine Cloud, keine Uploads. Audio und Text verlassen deinen Mac nie – wichtig für vertrauliche Besprechungen.</p></div>
       <div><h3>Sprache wählbar</h3><p>Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch oder automatische Erkennung – direkt im Menü umstellbar.</p></div>
@@ -147,7 +148,7 @@
     <div class="files">
       📁 Meetings/<br>
       &nbsp;&nbsp;📁 2026-11-27 14.20 Meeting/<br>
-      &nbsp;&nbsp;&nbsp;&nbsp;🎧 Aufnahme.m4a <span>— Mikrofon + Systemaudio, gemischt</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;🎧 Aufnahme.m4a <span>— Mikrofon und/oder Systemaudio</span><br>
       &nbsp;&nbsp;&nbsp;&nbsp;📝 Transkript.md <span>— mit Zeitstempeln, wird laufend geschrieben</span>
     </div>
   </section>
@@ -160,7 +161,7 @@
     </ul>
     <pre>xattr -dr com.apple.quarantine /Applications/Whiscribe.app</pre>
     <ul class="plain">
-      <li>macOS fragt nach <b>Mikrofon</b> und <b>Systemaudio-Aufnahme</b> – beides erlauben.</li>
+      <li>macOS fragt nach <b>Mikrofon</b> und <b>Systemaudio-Aufnahme</b> – beides erlauben (bei „Nur Systemaudio“ reicht die Systemaudio-Aufnahme).</li>
       <li>In den Einstellungen Speicherordner wählen und ein Whisper-Modell laden (empfohlen: „Beste Qualität“, 574&nbsp;MB).</li>
     </ul>
     <p>Bitte alle Teilnehmer vorher informieren, dass das Meeting aufgezeichnet wird.</p>

@@ -62,6 +62,15 @@ struct MenuView: View {
 
             recordButton
 
+            Picker(selection: $state.audioSource) {
+                ForEach(AudioSource.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            } label: {
+                Label("Aufnehmen", systemImage: "waveform")
+            }
+            .pickerStyle(.menu)
+            .disabled(state.phase != .idle)
+            .help(state.phase == .idle ? state.audioSource.detail : "Quelle kann während der Aufnahme nicht geändert werden")
+
             Picker(selection: $state.language) {
                 ForEach(AppState.languages, id: \.code) { Text($0.name).tag($0.code) }
             } label: {
@@ -149,7 +158,7 @@ struct MenuView: View {
 
     private var buttonSubtitle: String {
         switch state.phase {
-        case .idle: return state.captureSystemAudio ? "Mikrofon + Systemaudio · ⌃⌥⌘R" : "Nur Mikrofon · ⌃⌥⌘R"
+        case .idle: return "\(state.audioSource.title) · ⌃⌥⌘R"
         case .recording: return "Läuft seit \(state.elapsedText)"
         case .finishing: return state.backlog > 1 ? "noch ca. \(Int(state.backlog)) s Audio" : "gleich fertig"
         }
@@ -290,7 +299,17 @@ struct SettingsView: View {
             }
 
             Section("Aufnahme") {
-                Toggle("Systemaudio mitschneiden (Teilnehmer in Zoom, Teams, Meet …)", isOn: $state.captureSystemAudio)
+                Picker("Tonquelle", selection: $state.audioSource) {
+                    ForEach(AudioSource.allCases) { source in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(source.title)
+                            Text(source.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .tag(source)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                .disabled(state.phase != .idle)
                 Picker("Sprache", selection: $state.language) {
                     ForEach(AppState.languages, id: \.code) { Text($0.name).tag($0.code) }
                 }

@@ -21,18 +21,21 @@ xattr -dr com.apple.quarantine /Applications/Whiscribe.app
 3. **Aufnahme beenden** – der Rest wird fertig transkribiert.
 
 Pro Meeting entsteht ein Ordner `JJJJ-MM-TT HH.MM Meeting/` mit
-- `Aufnahme.m4a` – Mikrofon + Systemaudio gemischt
+- `Aufnahme.m4a` – die gewählte Tonquelle (Mikrofon und/oder Systemaudio)
 - `Transkript.md` – mit Zeitstempeln, wird laufend geschrieben
 
 ## Einstellungen
 - Speicherordner
-- Systemaudio mitschneiden (andere Teilnehmer aus Zoom/Teams/Meet …)
+- Tonquelle – auch direkt im Menü wählbar:
+  - **Mikrofon + Systemaudio** – du und die anderen Teilnehmer (Standard)
+  - **Nur Mikrofon**
+  - **Nur Systemaudio** – nur der Ton vom Mac, z. B. aus Teams, Zoom oder Meet
 - Gesprochene Sprache – auch direkt im Menü wählbar (Standard: Deutsch)
 - Whisper-Modell: Download direkt in der App oder eigene `ggml-*.bin` wählen
   (Modelle liegen in `~/Library/Application Support/Whiscribe/Models`)
 
 ## Berechtigungen
-Beim ersten Start fragt macOS nach **Mikrofon** und **Systemaudio-Aufnahme**. Beides erlauben.
+Beim ersten Start fragt macOS nach **Mikrofon** und **Systemaudio-Aufnahme**. Beides erlauben. Bei „Nur Systemaudio“ wird kein Mikrofonzugriff benötigt.
 
 ## Bauen
 ```bash

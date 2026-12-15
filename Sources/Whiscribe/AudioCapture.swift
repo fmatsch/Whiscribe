@@ -157,7 +157,41 @@ final class SystemAudioTap {
     }
 }
 
-/// Nimmt Mikrofon (+ optional Systemaudio) auf, mischt beides, speichert es als M4A
+/// Welche Tonquellen aufgenommen werden.
+enum AudioSource: String, CaseIterable, Identifiable {
+    case both, microphone, system
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .both: return "Mikrofon + Systemaudio"
+        case .microphone: return "Nur Mikrofon"
+        case .system: return "Nur Systemaudio"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .both: return "Du und die anderen Teilnehmer"
+        case .microphone: return "Nur was ins Mikrofon gesprochen wird"
+        case .system: return "Nur der Ton vom Mac, z. B. aus Teams oder Zoom"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .both: return "person.2.wave.2"
+        case .microphone: return "mic"
+        case .system: return "speaker.wave.2"
+        }
+    }
+
+    var usesMicrophone: Bool { self != .system }
+    var usesSystemAudio: Bool { self != .microphone }
+}
+
+/// Nimmt Mikrofon und/oder Systemaudio auf, mischt beides, speichert es als M4A
 /// und liefert 16-kHz-Samples für Whisper.
 final class Recorder {
     static let mixRate: Double = 48_000
@@ -182,7 +216,10 @@ final class Recorder {
     private var file: AVAudioFile?
     private var configObserver: NSObjectProtocol?
 
-    func start(fileURL: URL, captureSystemAudio: Bool) throws {
+    private var source: AudioSource = .both
+
+    func start(fileURL: URL, source: AudioSource) throws {
+        self.source = source
         mixFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Self.mixRate,
                                   channels: 1, interleaved: false)
         guard let whisperConv = StreamConverter(from: mixFormat, sampleRate: Self.whisperRate) else {
@@ -199,17 +236,20 @@ final class Recorder {
         file = try AVAudioFile(forWriting: fileURL, settings: settings,
                                commonFormat: .pcmFormatFloat32, interleaved: false)
 
-        if captureSystemAudio {
+        if source.usesSystemAudio {
             let tap = SystemAudioTap()
             tap.onBuffer = { [weak self] buffer in self?.handleSystem(buffer) }
             do {
                 try tap.start()
                 systemTap = tap
             } catch {
+                // Ohne Mikrofon gibt es nichts aufzunehmen: Fehler weitergeben.
+                if source == .system { throw error }
                 systemAudioError = error.localizedDescription
             }
         }
 
+        guard source.usesMicrophone else { return }
         try startMicrophone()
 
         configObserver = NotificationCenter.default.addObserver(
@@ -255,6 +295,11 @@ final class Recorder {
             systemInFormat = buffer.format
         }
         guard let samples = systemConverter?.convert(buffer), !samples.isEmpty else { return }
+        if source == .system {
+            // Kein Mikrofon: das Systemaudio bestimmt den Takt und geht direkt in Datei und Whisper.
+            output(samples)
+            return
+        }
         lock.lock()
         systemBuffer.append(contentsOf: samples)
         // Nicht mehr als 1 s Rückstand halten (Uhren von Mikrofon und Ausgabe laufen leicht auseinander).
@@ -273,7 +318,12 @@ final class Recorder {
         for i in 0..<n { mixed[i] += systemBuffer[i] }
         if n > 0 { systemBuffer.removeFirst(n) }
         lock.unlock()
+        output(mixed)
+    }
 
+    /// Begrenzt, misst den Pegel, schreibt in die Datei und reicht an Whisper weiter.
+    private func output(_ samples: [Float]) {
+        var mixed = samples
         var peak: Float = 0
         for i in 0..<mixed.count {
             let v = max(-1, min(1, mixed[i]))

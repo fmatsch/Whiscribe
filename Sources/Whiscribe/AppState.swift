@@ -13,7 +13,7 @@ final class AppState: ObservableObject {
     @Published var saveFolder: String { didSet { defaults.set(saveFolder, forKey: "saveFolder") } }
     @Published var modelPath: String { didSet { defaults.set(modelPath, forKey: "modelPath") } }
     @Published var language: String { didSet { defaults.set(language, forKey: "language") } }
-    @Published var captureSystemAudio: Bool { didSet { defaults.set(captureSystemAudio, forKey: "captureSystemAudio") } }
+    @Published var audioSource: AudioSource { didSet { defaults.set(audioSource.rawValue, forKey: "audioSource") } }
     @Published var openTranscriptWindow: Bool { didSet { defaults.set(openTranscriptWindow, forKey: "openTranscriptWindow") } }
 
     // MARK: Laufzeit
@@ -45,7 +45,12 @@ final class AppState: ObservableObject {
         saveFolder = defaults.string(forKey: "saveFolder") ?? ""
         modelPath = defaults.string(forKey: "modelPath") ?? ""
         language = defaults.string(forKey: "language") ?? "de"
-        captureSystemAudio = defaults.object(forKey: "captureSystemAudio") as? Bool ?? true
+        if let raw = defaults.string(forKey: "audioSource"), let saved = AudioSource(rawValue: raw) {
+            audioSource = saved
+        } else {
+            // Übernahme der alten Einstellung „Systemaudio mitschneiden“ (Version 1.0)
+            audioSource = defaults.object(forKey: "captureSystemAudio") as? Bool == false ? .microphone : .both
+        }
         openTranscriptWindow = defaults.object(forKey: "openTranscriptWindow") as? Bool ?? false
 
         if modelPath.isEmpty, let installed = WhisperModel.catalog.first(where: \.isInstalled) {
@@ -85,6 +90,10 @@ final class AppState: ObservableObject {
         if !hasFolder && !chooseFolder() { return }
         guard hasModel else {
             message = "Bitte zuerst in den Einstellungen ein Whisper-Modell laden."
+            return
+        }
+        guard audioSource.usesMicrophone else {
+            beginRecording()
             return
         }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -189,19 +198,21 @@ final class AppState: ObservableObject {
         let recorder = Recorder()
         recorder.onWhisperSamples = { [weak transcriber] in transcriber?.append($0) }
         recorder.onLevel = { [weak self] peak in
-            Task { @MainActor in self?.level = peak }
+            Task { @MainActor in self?.updateLevel(peak) }
         }
         do {
             try recorder.start(fileURL: folder.appendingPathComponent("Aufnahme.m4a"),
-                               captureSystemAudio: captureSystemAudio)
+                               source: audioSource)
         } catch {
             recorder.stop()
             transcriber.finish {}
             transcriptHandle?.closeFile()
             transcriptHandle = nil
             message = "Aufnahme konnte nicht gestartet werden: \(error.localizedDescription)"
+            if audioSource == .system { openSystemAudioSettings() }
             return
         }
+        lastSignal = Date()
         if let err = recorder.systemAudioError {
             message = "Nur Mikrofon wird aufgenommen – Systemaudio nicht verfügbar (\(err))"
         }
@@ -218,6 +229,28 @@ final class AppState: ObservableObject {
                 guard let self else { return }
                 self.elapsed = Date().timeIntervalSince(self.startDate)
             }
+        }
+    }
+
+    /// Hinweis, wenn bei „Nur Systemaudio“ längere Zeit kein Ton ankommt
+    /// (Meeting noch nicht gestartet oder Systemaudio-Berechtigung fehlt).
+    private var lastSignal = Date()
+    private static let noSignalHint = "Noch kein Ton vom Mac empfangen. Läuft das Meeting? Sonst in Systemeinstellungen › Datenschutz die Systemaudio-Aufnahme für Whiscribe erlauben."
+
+    private func updateLevel(_ peak: Float) {
+        level = peak
+        guard phase == .recording, audioSource == .system else { return }
+        if peak > 0.0005 {
+            lastSignal = Date()
+            if message == Self.noSignalHint { message = nil }
+        } else if Date().timeIntervalSince(lastSignal) > 20, message == nil {
+            message = Self.noSignalHint
+        }
+    }
+
+    private func openSystemAudioSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
+            NSWorkspace.shared.open(url)
         }
     }
 
